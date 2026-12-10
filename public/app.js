@@ -285,6 +285,7 @@ async function loadTree(treeId) {
   const isOwner = !!getOwnerToken(treeId) || !!data.isOwner;
   $('btnDeleteTree').classList.toggle('hidden', !isOwner);
   $('treeSettings').classList.toggle('hidden', !isOwner);
+  $('btnCreateOwn').classList.toggle('hidden', isOwner);
   showScreen('tree');
 }
 
@@ -543,14 +544,16 @@ function initDrawing() {
   const brushColor = $('brushColor');
   if (brushColor) {
     draw.color = brushColor.value || '#d64545';
-    brushColor.addEventListener('input', (e) => {
+    const onBrushColor = (e) => {
       draw.color = e.target.value || '#d64545';
       if (draw.tool === 'eraser') {
         draw.tool = 'brush';
         $('toolBrush')?.classList.add('active');
         $('toolEraser')?.classList.remove('active');
       }
-    });
+    };
+    brushColor.addEventListener('input', onBrushColor);
+    brushColor.addEventListener('change', onBrushColor);
   }
 
   $('toolBrush')?.addEventListener('click', () => {
@@ -746,10 +749,13 @@ function setupTextPreview() {
     applyTextTransform();
   };
   input.addEventListener('input', sync);
-  colorInput?.addEventListener('input', (e) => {
+  const onColor = (e) => {
     state.textColor = e.target.value || '#7a2e2e';
     applyTextTransform();
-  });
+  };
+  colorInput?.addEventListener('input', onColor);
+  colorInput?.addEventListener('change', onColor);
+  if (colorInput?.value) state.textColor = colorInput.value;
   sync();
 }
 
@@ -1189,6 +1195,23 @@ function setupAddFlow() {
     showScreen('tree');
   });
 
+  $('btnCreateOwn').addEventListener('click', async () => {
+    const tgUserId = getTgUserId();
+    if (tgUserId) {
+      try {
+        const ok = await loadMyTree(tgUserId);
+        if (ok) return;
+      } catch (_) {
+        // no own tree yet
+      }
+    }
+    // show create screen for this user (keep URL clean behavior)
+    history.replaceState(null, '', window.location.origin + window.location.pathname);
+    state.treeId = null;
+    state.tree = null;
+    await initCreate();
+  });
+
   $('btnHang').addEventListener('click', goToPlacement);
 }
 
@@ -1209,6 +1232,7 @@ async function loadMyTree(tgUserId) {
     const isOwner = !!getOwnerToken(data.treeId);
     $('btnDeleteTree').classList.toggle('hidden', !isOwner);
     $('treeSettings').classList.toggle('hidden', !isOwner);
+    $('btnCreateOwn').classList.toggle('hidden', isOwner);
     showScreen('tree');
     return true;
   }
