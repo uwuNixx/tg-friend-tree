@@ -44,6 +44,12 @@ function getTgUserName() {
   return [u.first_name, u.last_name].filter(Boolean).join(' ').trim().slice(0, 32);
 }
 
+function getTgUserId() {
+  const id = tg?.initDataUnsafe?.user?.id;
+  if (!id) return '';
+  return String(id);
+}
+
 async function api(path, options = {}) {
   const res = await fetch(path, {
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
@@ -69,6 +75,9 @@ const state = {
   imgX: 0,
   imgY: 0,
   imgScale: 1,
+  textX: 0,
+  textY: 0,
+  textColor: '#7a2e2e',
   drawingDirty: false,
   placeX: null,
   placeY: null,
@@ -246,9 +255,12 @@ async function initCreate() {
     const btn = $('btnCreateTree');
     btn.disabled = true;
     try {
+      const payload = { ownerName: name };
+      const tgUserId = getTgUserId();
+      if (tgUserId) payload.ownerTgId = tgUserId;
       const data = await api('/api/trees', {
         method: 'POST',
-        body: JSON.stringify({ ownerName: name }),
+        body: JSON.stringify(payload),
       });
       if (data.ownerToken) setOwnerToken(data.treeId, data.ownerToken);
       window.location.href = buildTreeLink(data.treeId);
@@ -264,10 +276,13 @@ async function initCreate() {
 /* ---------- Load tree ---------- */
 async function loadTree(treeId) {
   state.treeId = treeId;
-  const data = await api(`/api/trees/${encodeURIComponent(treeId)}`);
+  const tgUserId = getTgUserId();
+  const qs = tgUserId ? `?tgUserId=${encodeURIComponent(tgUserId)}` : '';
+  const data = await api(`/api/trees/${encodeURIComponent(treeId)}${qs}`);
+  if (data.ownerToken) setOwnerToken(treeId, data.ownerToken);
   state.tree = data;
   renderTree();
-  const isOwner = !!getOwnerToken(treeId);
+  const isOwner = !!getOwnerToken(treeId) || !!data.isOwner;
   $('btnDeleteTree').classList.toggle('hidden', !isOwner);
   $('treeSettings').classList.toggle('hidden', !isOwner);
   showScreen('tree');
@@ -364,6 +379,9 @@ function resetAddForm() {
   state.imgX = 0;
   state.imgY = 0;
   state.imgScale = 1;
+  state.textX = 0;
+  state.textY = 0;
+  state.textColor = '#7a2e2e';
   state.drawingDirty = false;
   state.placeX = null;
   state.placeY = null;
@@ -377,9 +395,13 @@ function resetAddForm() {
   $('imagePlaceholder').textContent = '';
   $('textPreview').textContent = '';
   $('textPreview').style.display = 'none';
+  $('textPreview').style.transform = 'translate(0px, 0px)';
+  $('textPreview').style.color = '#7a2e2e';
+  if ($('textColorInput')) $('textColorInput').value = '#7a2e2e';
   $('addError').textContent = '';
   state.editorMode = 'move';
   $('modeMove')?.classList.add('active');
+  $('modeMoveText')?.classList.remove('active');
   $('modeDraw')?.classList.remove('active');
   $('ballPreview')?.classList.remove('draw-mode');
   state.pendingAuthorName = '';
@@ -405,15 +427,18 @@ function setupKindPicker() { /* no-op: combined editor */ }
 
 function setupEditorModes() {
   const moveBtn = $('modeMove');
+  const moveTextBtn = $('modeMoveText');
   const drawBtn = $('modeDraw');
   const preview = $('ballPreview');
   const apply = () => {
-    moveBtn.classList.toggle('active', state.editorMode === 'move');
-    drawBtn.classList.toggle('active', state.editorMode === 'draw');
-    preview.classList.toggle('draw-mode', state.editorMode === 'draw');
+    moveBtn?.classList.toggle('active', state.editorMode === 'move');
+    moveTextBtn?.classList.toggle('active', state.editorMode === 'moveText');
+    drawBtn?.classList.toggle('active', state.editorMode === 'draw');
+    preview?.classList.toggle('draw-mode', state.editorMode === 'draw');
   };
-  moveBtn.addEventListener('click', () => { state.editorMode = 'move'; apply(); });
-  drawBtn.addEventListener('click', () => { state.editorMode = 'draw'; apply(); });
+  moveBtn?.addEventListener('click', () => { state.editorMode = 'move'; apply(); });
+  moveTextBtn?.addEventListener('click', () => { state.editorMode = 'moveText'; apply(); });
+  drawBtn?.addEventListener('click', () => { state.editorMode = 'draw'; apply(); });
   apply();
 }
 
@@ -698,9 +723,17 @@ function renderImageBall() {
 }
 
 /* ---------- Text preview ---------- */
+function applyTextTransform() {
+  const preview = $('textPreview');
+  if (!preview) return;
+  preview.style.transform = `translate(${state.textX}px, ${state.textY}px)`;
+  preview.style.color = state.textColor || '#7a2e2e';
+}
+
 function setupTextPreview() {
   const input = $('ornText');
   const preview = $('textPreview');
+  const colorInput = $('textColorInput');
   const sync = () => {
     const v = input.value.trim();
     preview.textContent = v;
@@ -710,8 +743,13 @@ function setupTextPreview() {
     else if (len > 40) preview.style.fontSize = '22px';
     else if (len > 18) preview.style.fontSize = '26px';
     else preview.style.fontSize = '30px';
+    applyTextTransform();
   };
   input.addEventListener('input', sync);
+  colorInput?.addEventListener('input', (e) => {
+    state.textColor = e.target.value || '#7a2e2e';
+    applyTextTransform();
+  });
   sync();
 }
 
@@ -782,6 +820,7 @@ function setupImageDrag() {
   const stage = $('imageStage');
   let dragging = false;
   let start = null;
+  let dragTarget = null; // 'photo' | 'text'
 
   const getPoint = (e) => {
     if (e.touches && e.touches[0]) return { x: e.touches[0].clientX, y: e.touches[0].clientY };
@@ -789,24 +828,39 @@ function setupImageDrag() {
   };
 
   const onDown = (e) => {
-    if (!state.imageSrc) return;
+    if (state.editorMode === 'draw') return;
+    if (state.editorMode === 'moveText') {
+      dragTarget = 'text';
+    } else {
+      if (!state.imageSrc) return;
+      dragTarget = 'photo';
+    }
     dragging = true;
     stage.classList.add('dragging');
     const p = getPoint(e);
-    start = { x: p.x, y: p.y, imgX: state.imgX, imgY: state.imgY };
+    start = { x: p.x, y: p.y, imgX: state.imgX, imgY: state.imgY, textX: state.textX, textY: state.textY };
     e.preventDefault();
   };
   const onMove = (e) => {
     if (!dragging || !start) return;
     const p = getPoint(e);
-    state.imgX = start.imgX + (p.x - start.x);
-    state.imgY = start.imgY + (p.y - start.y);
-    applyImageTransform();
+    const dx = p.x - start.x;
+    const dy = p.y - start.y;
+    if (dragTarget === 'text') {
+      state.textX = start.textX + dx;
+      state.textY = start.textY + dy;
+      applyTextTransform();
+    } else {
+      state.imgX = start.imgX + dx;
+      state.imgY = start.imgY + dy;
+      applyImageTransform();
+    }
     e.preventDefault();
   };
   const onUp = () => {
     dragging = false;
     start = null;
+    dragTarget = null;
     stage.classList.remove('dragging');
   };
 
@@ -814,7 +868,7 @@ function setupImageDrag() {
   window.addEventListener('mousemove', onMove);
   window.addEventListener('mouseup', onUp);
   stage.addEventListener('touchstart', onDown, { passive: false });
-  window.addEventListener('touchmove', onMove, { passive: false });
+  stage.addEventListener('touchmove', onMove, { passive: false });
   window.addEventListener('touchend', onUp);
 }
 
@@ -986,7 +1040,7 @@ function renderComposedBall() {
   // text
   if (hasText) {
     ctx.save();
-    ctx.fillStyle = '#7a2e2e';
+    ctx.fillStyle = state.textColor || '#7a2e2e';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.shadowColor = 'rgba(255,255,255,0.75)';
@@ -1019,8 +1073,13 @@ function renderComposedBall() {
     }
     const lineH = fontSize * 1.25;
     const totalH = finalLines.length * lineH;
-    let y = size/2 - totalH / 2 + lineH / 2;
-    for (const ln of finalLines.slice(0, 8)) { ctx.fillText(ln, size/2, y); y += lineH; }
+    const stageRect = $('ballPreview').getBoundingClientRect();
+    const previewSize = Math.max(stageRect.width, stageRect.height) || 280;
+    const ratio = size / previewSize;
+    const tx = size/2 + (state.textX || 0) * ratio;
+    const ty = size/2 + (state.textY || 0) * ratio;
+    let y = ty - totalH / 2 + lineH / 2;
+    for (const ln of finalLines.slice(0, 8)) { ctx.fillText(ln, tx, y); y += lineH; }
     ctx.restore();
   }
 
@@ -1139,6 +1198,23 @@ function setupModal() {
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
 }
 
+async function loadMyTree(tgUserId) {
+  const data = await api(`/api/my-tree?tgUserId=${encodeURIComponent(tgUserId)}`);
+  if (data && data.treeId) {
+    // store owner token so delete/settings work on this device/session
+    if (data.ownerToken) setOwnerToken(data.treeId, data.ownerToken);
+    state.treeId = data.treeId;
+    state.tree = data;
+    renderTree();
+    const isOwner = !!getOwnerToken(data.treeId);
+    $('btnDeleteTree').classList.toggle('hidden', !isOwner);
+    $('treeSettings').classList.toggle('hidden', !isOwner);
+    showScreen('tree');
+    return true;
+  }
+  return false;
+}
+
 async function main() {
   try {
     $('btnHome').onclick = () => { window.location.href = window.location.origin + window.location.pathname; };
@@ -1157,6 +1233,16 @@ async function main() {
     if (treeId) {
       await loadTree(treeId);
     } else {
+      const tgUserId = getTgUserId();
+      if (tgUserId) {
+        try {
+          const ok = await loadMyTree(tgUserId);
+          if (ok) return;
+        } catch (e) {
+          // no tree yet, fall through to create
+          console.warn('my-tree lookup failed', e);
+        }
+      }
       await initCreate();
     }
   } catch (err) {

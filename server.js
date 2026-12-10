@@ -22,6 +22,7 @@ async function initDb() {
       id TEXT PRIMARY KEY,
       owner_name TEXT NOT NULL,
       owner_token TEXT,
+      owner_tg_id TEXT,
       tree_color TEXT,
       garland_color TEXT,
       star_color TEXT,
@@ -43,9 +44,10 @@ async function initDb() {
   `);
   await db.execute(`CREATE INDEX IF NOT EXISTS idx_ornaments_tree ON ornaments(tree_id)`);
   // migrations for old DBs
-  for (const col of ['owner_token TEXT', 'tree_color TEXT', 'garland_color TEXT', 'star_color TEXT']) {
+  for (const col of ['owner_token TEXT', 'owner_tg_id TEXT', 'tree_color TEXT', 'garland_color TEXT', 'star_color TEXT']) {
     try { await db.execute(`ALTER TABLE trees ADD COLUMN ${col}`); } catch (_) {}
   }
+  try { await db.execute(`CREATE INDEX IF NOT EXISTS idx_trees_owner_tg ON trees(owner_tg_id)`); } catch (_) {}
 }
 
 async function run(sql, args = []) {
@@ -110,6 +112,13 @@ function normalizeColor(value, fallback) {
   const v = value.trim();
   if (/^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase();
   return fallback;
+}
+
+function normalizeTgId(value) {
+  if (value === null || value === undefined) return '';
+  const s = String(value).trim();
+  if (!/^[0-9]{1,20}$/.test(s)) return '';
+  return s;
 }
 
 function clamp01n(v) {
@@ -181,28 +190,77 @@ const server = http.createServer(async (req, res) => {
       const ownerName = normalizeName(body.ownerName);
       if (!ownerName) return json(res, 400, { error: 'Укажи имя.' });
 
+      const ownerTgId = normalizeTgId(body.ownerTgId);
+
+      // If this TG user already has a tree, return it instead of creating a duplicate
+      if (ownerTgId) {
+        const existing = await get(
+          `SELECT id, owner_name, owner_token, tree_color, garland_color, star_color, created_at FROM trees WHERE owner_tg_id = ? ORDER BY created_at DESC LIMIT 1`,
+          [ownerTgId]
+        );
+        if (existing) {
+          return json(res, 200, {
+            treeId: existing.id,
+            ownerName: existing.owner_name,
+            ownerToken: existing.owner_token || '',
+            ownerTgId,
+            treeColor: existing.tree_color || '#2f8f63',
+            garlandColor: existing.garland_color || '#f0c24a',
+            starColor: existing.star_color || '#f3d45f',
+            existing: true,
+          });
+        }
+      }
+
       const treeId = uid(10);
       const ownerToken = uid(24);
       const treeColor = normalizeColor(body.treeColor, '#2f8f63');
       const garlandColor = normalizeColor(body.garlandColor, '#f0c24a');
       const starColor = normalizeColor(body.starColor, '#f3d45f');
       await run(
-        `INSERT INTO trees (id, owner_name, owner_token, tree_color, garland_color, star_color) VALUES (?, ?, ?, ?, ?, ?)`,
-        [treeId, ownerName, ownerToken, treeColor, garlandColor, starColor]
+        `INSERT INTO trees (id, owner_name, owner_token, owner_tg_id, tree_color, garland_color, star_color) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [treeId, ownerName, ownerToken, ownerTgId || null, treeColor, garlandColor, starColor]
       );
-      return json(res, 201, { treeId, ownerName, ownerToken, treeColor, garlandColor, starColor });
+      return json(res, 201, { treeId, ownerName, ownerToken, ownerTgId, treeColor, garlandColor, starColor });
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/my-tree') {
+      const ownerTgId = normalizeTgId(url.searchParams.get('tgUserId'));
+      if (!ownerTgId) return json(res, 400, { error: 'tgUserId required' });
+      const tree = await get(
+        `SELECT id, owner_name, owner_token, tree_color, garland_color, star_color, created_at FROM trees WHERE owner_tg_id = ? ORDER BY created_at DESC LIMIT 1`,
+        [ownerTgId]
+      );
+      if (!tree) return json(res, 404, { error: 'not found' });
+      const ornaments = (await all(
+        `SELECT id, author_name, kind, text_content, image_data, x, y, created_at FROM ornaments WHERE tree_id = ? ORDER BY created_at ASC`,
+        [tree.id]
+      )).map(mapOrnament);
+      return json(res, 200, {
+        treeId: tree.id,
+        ownerName: tree.owner_name,
+        ownerToken: tree.owner_token || '',
+        ownerTgId,
+        createdAt: tree.created_at,
+        treeColor: tree.tree_color || '#2f8f63',
+        garlandColor: tree.garland_color || '#f0c24a',
+        starColor: tree.star_color || '#f3d45f',
+        ornaments,
+      });
     }
 
     const treeMatch = url.pathname.match(/^\/api\/trees\/([A-Za-z0-9_-]+)$/);
     if (req.method === 'GET' && treeMatch) {
       const treeId = treeMatch[1];
-      const tree = await get(`SELECT id, owner_name, owner_token, tree_color, garland_color, star_color, created_at FROM trees WHERE id = ?`, [treeId]);
+      const tree = await get(`SELECT id, owner_name, owner_token, owner_tg_id, tree_color, garland_color, star_color, created_at FROM trees WHERE id = ?`, [treeId]);
       if (!tree) return json(res, 404, { error: 'Ёлка не найдена.' });
       const ornaments = (await all(
         `SELECT id, author_name, kind, text_content, image_data, x, y, created_at FROM ornaments WHERE tree_id = ? ORDER BY created_at ASC`,
         [treeId]
       )).map(mapOrnament);
-      return json(res, 200, {
+      const reqTgId = normalizeTgId(url.searchParams.get('tgUserId'));
+      const isOwner = !!(reqTgId && tree.owner_tg_id && reqTgId === String(tree.owner_tg_id));
+      const payload = {
         treeId: tree.id,
         ownerName: tree.owner_name,
         createdAt: tree.created_at,
@@ -210,7 +268,10 @@ const server = http.createServer(async (req, res) => {
         garlandColor: tree.garland_color || '#f0c24a',
         starColor: tree.star_color || '#f3d45f',
         ornaments,
-      });
+        isOwner,
+      };
+      if (isOwner && tree.owner_token) payload.ownerToken = tree.owner_token;
+      return json(res, 200, payload);
     }
 
     if (req.method === 'DELETE' && treeMatch) {

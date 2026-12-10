@@ -219,8 +219,9 @@
             <span>Фото (необязательно)</span>
             <input id="imageInput" type="file" accept="image/*" class="file-input" />
           </label>
-          <div class="mode-row" style="margin-top:-4px;">
+          <div class="mode-row mode-row-3" style="margin-top:-4px;">
             <button type="button" class="btn small ghost mode-btn active" id="modeMove">✋ Двигать фото</button>
+            <button type="button" class="btn small ghost mode-btn" id="modeMoveText">🔤 Двигать текст</button>
           </div>
           <label class="field" style="margin-bottom:8px;">
             <span>Масштаб фото</span>
@@ -254,6 +255,10 @@
             <span>Текст (необязательно)</span>
             <textarea id="ornText" class="textarea" maxlength="120" rows="3" placeholder="Напиши пожелание..."></textarea>
           </label>
+          <div class="field text-color-row">
+            <label class="size-label" for="textColorInput">Цвет текста</label>
+            <input id="textColorInput" type="color" value="#7a2e2e" class="brush-color-input" />
+          </div>
         </div>
       </div>
 
