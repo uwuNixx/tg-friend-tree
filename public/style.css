@@ -313,11 +313,11 @@ body.tg .tree-wrap { background: linear-gradient(180deg, color-mix(in srgb, var(
 
 /* Modal */
 .modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 20px; }
-.modal-backdrop { position: absolute; inset: 0; background: rgba(20, 20, 20, 0.45); }
+.modal-backdrop { position: absolute; inset: 0; background: rgba(20, 20, 20, 0.55); }
 .modal-card {
   position: relative; width: min(420px, 100%); max-height: calc(100vh - 40px); overflow: auto;
-  background: var(--card); border-radius: 22px; padding: 22px; box-shadow: 0 20px 60px rgba(0,0,0,0.25);
-  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  background: var(--card); border-radius: 22px; padding: 22px; box-shadow: 0 20px 60px rgba(0,0,0,0.30);
+  border: 1px solid var(--line);
 }
 .modal-close {
   position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; border: 0; border-radius: 10px;
@@ -531,14 +531,37 @@ body.tg .tree-wrap { background: linear-gradient(180deg, color-mix(in srgb, var(
 .ball-preview.draw-mode .ball-image-stage { pointer-events: none; }
 .ball-preview:not(.draw-mode) .ball-image-stage { pointer-events: auto; }
 .mode-row { display: flex; gap: 8px; margin-bottom: 10px; }
-.mode-btn { flex: 1; width: auto; }
-.mode-btn.active { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); }
+.mode-btn {
+  flex: 1; width: auto;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+}
+.mode-btn:hover { background: color-mix(in srgb, var(--accent) 5%, var(--bg)); }
+.mode-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
+}
 .editor-controls .field { margin-bottom: 12px; }
 
 /* Drawing tools */
 .tool-row { display:flex; gap:8px; flex-wrap:wrap; }
-.tool-btn { width:auto; }
-.tool-btn.active { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); }
+.tool-btn {
+  width:auto;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+}
+.tool-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
+}
 .draw-tools-secondary { margin-top: 10px; align-items: flex-end; }
 .size-row { display:flex; align-items:center; gap:10px; flex:1; min-width: 160px; }
 .size-label { font-size: 13px; color: var(--muted); font-weight: 600; white-space: nowrap; }
@@ -568,3 +591,30 @@ body.tg .tree-wrap { background: linear-gradient(180deg, color-mix(in srgb, var(
 .tree-settings { display:flex; gap:10px; flex-wrap:wrap; margin: 8px 0 10px; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 14px; }
 .tree-setting { display:flex; align-items:center; gap:8px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .tree-setting input[type="color"] { width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 10px; padding: 2px; background: var(--card); cursor: pointer; }
+
+/* Brush color picker */
+.brush-color-row { display:flex; align-items:center; gap:10px; }
+.brush-color-input {
+  width: 42px; height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 3px;
+  background: var(--card);
+  cursor: pointer;
+}
+.brush-color-input::-webkit-color-swatch-wrapper { padding: 0; border-radius: 7px; }
+.brush-color-input::-webkit-color-swatch { border: 0; border-radius: 7px; }
+
+/* Make ghost buttons more visible by default in editor */
+.editor-controls .btn.ghost {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+.editor-controls .btn.ghost.active,
+.editor-controls .mode-btn.active,
+.editor-controls .tool-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+}

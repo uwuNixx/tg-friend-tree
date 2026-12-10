@@ -117,14 +117,19 @@ function mix(hex, amt) { // amt -1..1
 
 function applyTreeSettings(treeColor, garlandColor, starColor) {
   const tc = treeColor || '#2f8f63';
-  const gc = garlandColor || '#f0c24a';
+  const gc = garlandColor || '#f0c24a'; // used for lights now
   const sc = starColor || '#f3d45f';
   const set = (id, attr, val) => { const el = $(id); if (el) el.setAttribute(attr, val); };
   set('treeG1a', 'stop-color', mix(tc, 0.15));
   set('treeG1b', 'stop-color', mix(tc, -0.25));
   set('treeG2a', 'stop-color', mix(tc, 0.30));
   set('treeG2b', 'stop-color', mix(tc, -0.10));
-  document.querySelectorAll('.tree-garland').forEach((p) => p.setAttribute('stroke', gc));
+
+  // garland strings stay golden; lights change color
+  document.querySelectorAll('.tree-garland').forEach((p) => p.setAttribute('stroke', '#e8c96a'));
+  document.querySelectorAll('.tree-lights-a circle').forEach((c) => c.setAttribute('fill', gc));
+  document.querySelectorAll('.tree-lights-b circle').forEach((c) => c.setAttribute('fill', mix(gc, 0.45)));
+
   set('starG1', 'stop-color', mix(sc, 0.45));
   set('starG2', 'stop-color', sc);
   const star = $('treeStar');
@@ -369,10 +374,9 @@ function resetAddForm() {
   $('imagePreview').src = '';
   $('imagePreview').classList.add('hidden');
   $('imagePlaceholder').classList.remove('hidden');
-  $('imagePlaceholder').textContent = 'Фото / рисунок / текст';
-  $('imagePlaceholder').classList.remove('hidden');
+  $('imagePlaceholder').textContent = '';
   $('textPreview').textContent = '';
-  $('ornText').value = '';
+  $('textPreview').style.display = 'none';
   $('addError').textContent = '';
   state.editorMode = 'move';
   $('modeMove')?.classList.add('active');
@@ -382,6 +386,11 @@ function resetAddForm() {
   state.pendingKind = 'text';
   state.pendingText = '';
   state.pendingImageData = '';
+  draw.tool = 'brush';
+  draw.size = Number($('brushSize')?.value || 6);
+  draw.color = $('brushColor')?.value || '#d64545';
+  $('toolBrush')?.classList.add('active');
+  $('toolEraser')?.classList.remove('active');
   clearCanvas(true);
   updatePlacementPreview();
   syncPlaceModeUI();
@@ -506,18 +515,18 @@ function initDrawing() {
   draw.canvas.addEventListener('touchmove', move, { passive: false });
   window.addEventListener('touchend', end);
 
-  document.querySelectorAll('#drawColors .color-dot').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('#drawColors .color-dot').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      draw.color = btn.dataset.color;
+  const brushColor = $('brushColor');
+  if (brushColor) {
+    draw.color = brushColor.value || '#d64545';
+    brushColor.addEventListener('input', (e) => {
+      draw.color = e.target.value || '#d64545';
       if (draw.tool === 'eraser') {
         draw.tool = 'brush';
         $('toolBrush')?.classList.add('active');
         $('toolEraser')?.classList.remove('active');
       }
     });
-  });
+  }
 
   $('toolBrush')?.addEventListener('click', () => {
     draw.tool = 'brush';
@@ -1110,6 +1119,8 @@ function setupAddFlow() {
       if (prefill) input.value = prefill;
     }
     $('addError').textContent = '';
+    const owner = state.tree?.ownerName || '';
+    $('addPanelTitle').textContent = owner ? `Для ${owner}` : 'Укрась ёлку';
     showScreen('add');
   });
 

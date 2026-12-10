@@ -80,7 +80,7 @@
           <input id="treeColorInput" type="color" value="#2f8f63" />
         </div>
         <div class="tree-setting">
-          <label for="garlandColorInput">Гирлянда</label>
+          <label for="garlandColorInput">Огоньки</label>
           <input id="garlandColorInput" type="color" value="#f0c24a" />
         </div>
         <div class="tree-setting">
@@ -117,6 +117,9 @@
             <!-- ground shadow -->
             <ellipse cx="160" cy="395" rx="110" ry="16" fill="#000" opacity="0.07"/>
 
+            <!-- trunk (under foliage) -->
+            <rect x="140" y="370" width="40" height="38" rx="4" fill="url(#trunkG)"/>
+
             <!-- tree layers -->
             <g filter="url(#softShadow)">
               <polygon points="160,58 78,165 242,165" fill="url(#treeG2)"/>
@@ -137,19 +140,16 @@
             <path class="tree-garland" d="M68 310 Q160 355 252 310" fill="none" stroke="#f0c24a" stroke-width="2.5" stroke-linecap="round" opacity="0.85"/>
 
             <!-- small lights -->
-            <g fill="#ffdf7a">
+            <g class="tree-lights-a" fill="#ffdf7a">
               <circle cx="120" cy="156" r="3"/><circle cx="160" cy="170" r="3"/><circle cx="200" cy="156" r="3"/>
               <circle cx="105" cy="236" r="3"/><circle cx="145" cy="248" r="3"/><circle cx="185" cy="246" r="3"/><circle cx="220" cy="232" r="3"/>
               <circle cx="90" cy="322" r="3.2"/><circle cx="130" cy="336" r="3.2"/><circle cx="170" cy="338" r="3.2"/><circle cx="210" cy="330" r="3.2"/><circle cx="240" cy="316" r="3.2"/>
             </g>
-            <g fill="#ff9aa8" opacity="0.9">
+            <g class="tree-lights-b" fill="#ffd3da" opacity="0.95">
               <circle cx="140" cy="160" r="2.5"/><circle cx="180" cy="162" r="2.5"/>
               <circle cx="125" cy="240" r="2.5"/><circle cx="165" cy="252" r="2.5"/><circle cx="205" cy="240" r="2.5"/>
               <circle cx="110" cy="328" r="2.8"/><circle cx="150" cy="342" r="2.8"/><circle cx="190" cy="340" r="2.8"/><circle cx="225" cy="324" r="2.8"/>
             </g>
-
-            <!-- trunk -->
-            <rect x="140" y="370" width="40" height="38" rx="4" fill="url(#trunkG)"/>
 
             <!-- star -->
             <g transform="translate(160,42)">
@@ -188,7 +188,7 @@
         <button class="back-btn" id="btnBackToTree" aria-label="Назад">←</button>
         <div>
           <p class="eyebrow">Новая игрушка</p>
-          <h2 class="panel-title">Укрась ёлку</h2>
+          <h2 class="panel-title" id="addPanelTitle">Укрась ёлку</h2>
         </div>
       </div>
 
@@ -205,12 +205,12 @@
 
             <div class="ball-image-stage" id="imageStage">
               <img id="imagePreview" class="ball-image hidden" alt="Предпросмотр" draggable="false" />
-              <div id="imagePlaceholder" class="ball-image-placeholder">Фото / рисунок / текст</div>
+              <div id="imagePlaceholder" class="ball-image-placeholder"></div>
             </div>
 
             <canvas id="drawCanvas" width="512" height="512" class="draw-canvas draw-overlay"></canvas>
 
-            <div class="ball-text-overlay" id="textPreview">Твой текст ✨</div>
+            <div class="ball-text-overlay" id="textPreview"></div>
           </div>
         </div>
 
@@ -220,7 +220,7 @@
             <input id="imageInput" type="file" accept="image/*" class="file-input" />
           </label>
           <div class="mode-row" style="margin-top:-4px;">
-            <button type="button" class="btn small ghost mode-btn active" id="modeMove">Двигать фото</button>
+            <button type="button" class="btn small ghost mode-btn active" id="modeMove">✋ Двигать фото</button>
           </div>
           <label class="field" style="margin-bottom:8px;">
             <span>Масштаб фото</span>
@@ -230,22 +230,18 @@
           <div class="field">
             <span>Рисунок</span>
             <div class="mode-row">
-              <button type="button" class="btn small ghost mode-btn" id="modeDraw">Рисовать</button>
+              <button type="button" class="btn small ghost mode-btn" id="modeDraw">✏️ Рисовать</button>
             </div>
             <div class="draw-tools">
-              <div class="colors" id="drawColors">
-                <button type="button" class="color-dot active" data-color="#1f2a2e" style="background:#1f2a2e"></button>
-                <button type="button" class="color-dot" data-color="#d64545" style="background:#d64545"></button>
-                <button type="button" class="color-dot" data-color="#1f8a5a" style="background:#1f8a5a"></button>
-                <button type="button" class="color-dot" data-color="#f0c24a" style="background:#f0c24a"></button>
-                <button type="button" class="color-dot" data-color="#3b82c4" style="background:#3b82c4"></button>
-                <button type="button" class="color-dot" data-color="#ffffff" style="background:#ffffff; border:1px solid #ccc"></button>
+              <div class="brush-color-row">
+                <label class="size-label" for="brushColor">Цвет кисти</label>
+                <input id="brushColor" type="color" value="#d64545" class="brush-color-input" />
               </div>
             </div>
             <div class="draw-tools draw-tools-secondary">
               <div class="tool-row">
-                <button type="button" class="btn small ghost tool-btn active" id="toolBrush">Кисть</button>
-                <button type="button" class="btn small ghost tool-btn" id="toolEraser">Ластик</button>
+                <button type="button" class="btn small ghost tool-btn active" id="toolBrush">🖌 Кисть</button>
+                <button type="button" class="btn small ghost tool-btn" id="toolEraser">🧽 Ластик</button>
               </div>
               <div class="size-row">
                 <label class="size-label" for="brushSize">Размер</label>

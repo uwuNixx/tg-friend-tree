@@ -1,39 +1,46 @@
 # Новогодняя ёлка (Telegram Mini App)
 
-Мини-приложение для Telegram: пользователь создаёт свою ёлку, а друзья по ссылке вешают на неё игрушки с текстом, рисунком или картинкой.
-
-## Как это работает
-
-1. Создатель открывает приложение, вводит имя и создаёт свою ёлку.
-2. Получает ссылку и отправляет её друзьям.
-3. Друг открывает ссылку, нажимает «Повесить игрушку», указывает своё имя/подпись, выбирает содержимое (текст, рисунок или картинка) и место на ёлке.
-4. Украшение появляется на ёлке. По нажатию на него видно, кто его повесил и что внутри.
+Мини-приложение: создаёшь свою ёлку, делишься ссылкой, друзья вешают шарики (фото/рисунок/текст) в выбранное место.
 
 ## Запуск локально
 
-Требуется Node.js 22+ (используется встроенный `node:sqlite`, внешние зависимости не нужны).
+Нужен Node.js 22+.
 
 ```bash
-cd tg-friend-test
+npm install
 npm start
 ```
 
-Приложение поднимется на `http://localhost:3000`.
+Открой `http://localhost:3000`.
+
+По умолчанию данные хранятся в локальном файле `data.sqlite` (рядом с проектом).
 
 ## Переменные окружения
 
 - `PORT` — порт сервера (по умолчанию `3000`)
-- `DB_PATH` — путь к файлу SQLite (по умолчанию `./data.sqlite` рядом с сервером)
+- `TURSO_DATABASE_URL` — URL базы Turso (например `libsql://...turso.io`). Если не задан, используется локальный `file:./data.sqlite`
+- `TURSO_AUTH_TOKEN` — токен Turso (нужен для удалённой базы)
 
-## Как подключить к Telegram
+## Деплой на Render + Turso (чтобы данные не пропадали)
 
-1. Подними приложение на публичный HTTPS.
-2. В [@BotFather](https://t.me/BotFather) создай Mini App и укажи URL приложения.
-3. Для шаринга через прямую ссылку: `https://t.me/<bot_username>/<app_name>?startapp=<treeId>` (параметр `startapp` читается автоматически).
+1. Задеплой репозиторий на Render как Web Service.
+   - Build Command: `npm install`
+   - Start Command: `npm start`
+   - Env: `NODE_VERSION=22`
 
-Пока бот не настроен, работает обычная веб-ссылка + кнопка «Отправить в Telegram».
+2. Создай базу в Turso (https://turso.tech):
+   - установи CLI и залогинься (`turso auth login`)
+   - `turso db create tg-newyear-tree`
+   - `turso db show tg-newyear-tree --url` → это `TURSO_DATABASE_URL`
+   - `turso db tokens create tg-newyear-tree` → это `TURSO_AUTH_TOKEN`
 
-## Структура
+3. В Render → Environment добавь:
+   - `TURSO_DATABASE_URL`
+   - `TURSO_AUTH_TOKEN`
 
-- `server.js` — HTTP-сервер + API + раздача статики + SQLite
-- `public/` — фронтенд мини-приложения
+4. Сделай redeploy. Данные будут сохраняться в Turso.
+
+## Telegram
+
+Ссылку на приложение укажи в BotFather (Mini App URL). 
+Ссылка на конкретную ёлку: `https://t.me/<bot>/<app>?startapp=<treeId>` (поддерживается `start_param`).

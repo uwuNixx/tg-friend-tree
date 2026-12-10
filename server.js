@@ -3,57 +3,62 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
-import { DatabaseSync } from 'node:sqlite';
+import { createClient } from '@libsql/client';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
-const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'data.sqlite');
+const DB_URL = process.env.TURSO_DATABASE_URL || `file:${path.join(__dirname, 'data.sqlite')}`;
+const DB_AUTH_TOKEN = process.env.TURSO_AUTH_TOKEN || undefined;
 
-const db = new DatabaseSync(DB_PATH);
-db.exec(`
-  PRAGMA journal_mode = WAL;
-  CREATE TABLE IF NOT EXISTS trees (
-    id TEXT PRIMARY KEY,
-    owner_name TEXT NOT NULL,
-    owner_token TEXT,
-    tree_color TEXT,
-    garland_color TEXT,
-    star_color TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
-  );
-  CREATE TABLE IF NOT EXISTS ornaments (
-    id TEXT PRIMARY KEY,
-    tree_id TEXT NOT NULL REFERENCES trees(id),
-    author_name TEXT NOT NULL,
-    kind TEXT NOT NULL CHECK (kind IN ('text','image','drawing')),
-    text_content TEXT,
-    image_data TEXT,
-    x REAL NOT NULL,
-    y REAL NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
-  );
-  CREATE INDEX IF NOT EXISTS idx_ornaments_tree ON ornaments(tree_id);
-`);
-try { db.exec("ALTER TABLE trees ADD COLUMN owner_token TEXT"); } catch (_) {}
-try { db.exec("ALTER TABLE trees ADD COLUMN tree_color TEXT"); } catch (_) {}
-try { db.exec("ALTER TABLE trees ADD COLUMN garland_color TEXT"); } catch (_) {}
-try { db.exec("ALTER TABLE trees ADD COLUMN star_color TEXT"); } catch (_) {}
+const db = createClient({
+  url: DB_URL,
+  authToken: DB_AUTH_TOKEN,
+});
 
+async function initDb() {
+  try { await db.execute(`PRAGMA journal_mode = WAL;`); } catch (_) {}
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS trees (
+      id TEXT PRIMARY KEY,
+      owner_name TEXT NOT NULL,
+      owner_token TEXT,
+      tree_color TEXT,
+      garland_color TEXT,
+      star_color TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+  `);
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS ornaments (
+      id TEXT PRIMARY KEY,
+      tree_id TEXT NOT NULL REFERENCES trees(id),
+      author_name TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('text','image','drawing')),
+      text_content TEXT,
+      image_data TEXT,
+      x REAL NOT NULL,
+      y REAL NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+  `);
+  await db.execute(`CREATE INDEX IF NOT EXISTS idx_ornaments_tree ON ornaments(tree_id)`);
+  // migrations for old DBs
+  for (const col of ['owner_token TEXT', 'tree_color TEXT', 'garland_color TEXT', 'star_color TEXT']) {
+    try { await db.execute(`ALTER TABLE trees ADD COLUMN ${col}`); } catch (_) {}
+  }
+}
 
-const createTreeStmt = db.prepare('INSERT INTO trees (id, owner_name, owner_token, tree_color, garland_color, star_color) VALUES (?, ?, ?, ?, ?, ?)');
-const getTreeStmt = db.prepare('SELECT id, owner_name, owner_token, tree_color, garland_color, star_color, created_at FROM trees WHERE id = ?');
-const deleteOrnamentsByTreeStmt = db.prepare('DELETE FROM ornaments WHERE tree_id = ?');
-const deleteTreeStmt = db.prepare('DELETE FROM trees WHERE id = ?');
-const updateTreeSettingsStmt = db.prepare('UPDATE trees SET tree_color = ?, garland_color = ?, star_color = ? WHERE id = ?');
-const createOrnamentStmt = db.prepare(`
-  INSERT INTO ornaments (id, tree_id, author_name, kind, text_content, image_data, x, y)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-`);
-const getOrnamentsStmt = db.prepare(`
-  SELECT id, author_name, kind, text_content, image_data, x, y, created_at
-  FROM ornaments WHERE tree_id = ? ORDER BY created_at ASC
-`);
-const countOrnamentsStmt = db.prepare('SELECT COUNT(*) as n FROM ornaments WHERE tree_id = ?');
+async function run(sql, args = []) {
+  return db.execute({ sql, args });
+}
+async function get(sql, args = []) {
+  const r = await db.execute({ sql, args });
+  return r.rows[0] || null;
+}
+async function all(sql, args = []) {
+  const r = await db.execute({ sql, args });
+  return r.rows;
+}
 
 function uid(len = 10) {
   return crypto.randomBytes(16).toString('base64url').slice(0, len);
@@ -95,9 +100,7 @@ function normalizeText(value, max = 200) {
 function normalizeImageData(value) {
   if (typeof value !== 'string') return '';
   const v = value.trim();
-  // allow png/jpeg/webp data URLs only
   if (!/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=\s]+$/.test(v)) return '';
-  // rough size guard (~2MB base64 chars ~ 1.5MB binary)
   if (v.length > 2_000_000) return '';
   return v;
 }
@@ -183,16 +186,22 @@ const server = http.createServer(async (req, res) => {
       const treeColor = normalizeColor(body.treeColor, '#2f8f63');
       const garlandColor = normalizeColor(body.garlandColor, '#f0c24a');
       const starColor = normalizeColor(body.starColor, '#f3d45f');
-      createTreeStmt.run(treeId, ownerName, ownerToken, treeColor, garlandColor, starColor);
+      await run(
+        `INSERT INTO trees (id, owner_name, owner_token, tree_color, garland_color, star_color) VALUES (?, ?, ?, ?, ?, ?)`,
+        [treeId, ownerName, ownerToken, treeColor, garlandColor, starColor]
+      );
       return json(res, 201, { treeId, ownerName, ownerToken, treeColor, garlandColor, starColor });
     }
 
     const treeMatch = url.pathname.match(/^\/api\/trees\/([A-Za-z0-9_-]+)$/);
     if (req.method === 'GET' && treeMatch) {
       const treeId = treeMatch[1];
-      const tree = getTreeStmt.get(treeId);
+      const tree = await get(`SELECT id, owner_name, owner_token, tree_color, garland_color, star_color, created_at FROM trees WHERE id = ?`, [treeId]);
       if (!tree) return json(res, 404, { error: 'Ёлка не найдена.' });
-      const ornaments = getOrnamentsStmt.all(treeId).map(mapOrnament);
+      const ornaments = (await all(
+        `SELECT id, author_name, kind, text_content, image_data, x, y, created_at FROM ornaments WHERE tree_id = ? ORDER BY created_at ASC`,
+        [treeId]
+      )).map(mapOrnament);
       return json(res, 200, {
         treeId: tree.id,
         ownerName: tree.owner_name,
@@ -204,10 +213,26 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    if (req.method === 'DELETE' && treeMatch) {
+      const treeId = treeMatch[1];
+      const tree = await get(`SELECT id, owner_name, owner_token FROM trees WHERE id = ?`, [treeId]);
+      if (!tree) return json(res, 404, { error: 'Ёлка не найдена.' });
+      const body = await readBody(req);
+      const token = typeof body.ownerToken === 'string' ? body.ownerToken : '';
+      if (!tree.owner_token || token !== tree.owner_token) {
+        return json(res, 403, { error: 'Можно удалить только свою ёлку.' });
+      }
+      await db.batch([
+        { sql: `DELETE FROM ornaments WHERE tree_id = ?`, args: [treeId] },
+        { sql: `DELETE FROM trees WHERE id = ?`, args: [treeId] },
+      ], 'write');
+      return json(res, 200, { ok: true });
+    }
+
     const settingsMatch = url.pathname.match(/^\/api\/trees\/([A-Za-z0-9_-]+)\/settings$/);
     if (req.method === 'PATCH' && settingsMatch) {
       const treeId = settingsMatch[1];
-      const tree = getTreeStmt.get(treeId);
+      const tree = await get(`SELECT id, owner_token, tree_color, garland_color, star_color FROM trees WHERE id = ?`, [treeId]);
       if (!tree) return json(res, 404, { error: 'Ёлка не найдена.' });
       const body = await readBody(req);
       const token = typeof body.ownerToken === 'string' ? body.ownerToken : '';
@@ -217,38 +242,18 @@ const server = http.createServer(async (req, res) => {
       const treeColor = normalizeColor(body.treeColor, tree.tree_color || '#2f8f63');
       const garlandColor = normalizeColor(body.garlandColor, tree.garland_color || '#f0c24a');
       const starColor = normalizeColor(body.starColor, tree.star_color || '#f3d45f');
-      updateTreeSettingsStmt.run(treeColor, garlandColor, starColor, treeId);
+      await run(`UPDATE trees SET tree_color = ?, garland_color = ?, star_color = ? WHERE id = ?`, [treeColor, garlandColor, starColor, treeId]);
       return json(res, 200, { ok: true, treeColor, garlandColor, starColor });
-    }
-
-    if (req.method === 'DELETE' && treeMatch) {
-      const treeId = treeMatch[1];
-      const tree = getTreeStmt.get(treeId);
-      if (!tree) return json(res, 404, { error: 'Ёлка не найдена.' });
-      const body = await readBody(req);
-      const token = typeof body.ownerToken === 'string' ? body.ownerToken : '';
-      if (!tree.owner_token || token !== tree.owner_token) {
-        return json(res, 403, { error: 'Можно удалить только свою ёлку.' });
-      }
-      db.exec('BEGIN');
-      try {
-        deleteOrnamentsByTreeStmt.run(treeId);
-        deleteTreeStmt.run(treeId);
-        db.exec('COMMIT');
-      } catch (e) {
-        db.exec('ROLLBACK');
-        throw e;
-      }
-      return json(res, 200, { ok: true });
     }
 
     const ornMatch = url.pathname.match(/^\/api\/trees\/([A-Za-z0-9_-]+)\/ornaments$/);
     if (req.method === 'POST' && ornMatch) {
       const treeId = ornMatch[1];
-      const tree = getTreeStmt.get(treeId);
+      const tree = await get(`SELECT id FROM trees WHERE id = ?`, [treeId]);
       if (!tree) return json(res, 404, { error: 'Ёлка не найдена.' });
 
-      const count = countOrnamentsStmt.get(treeId).n;
+      const countRow = await get(`SELECT COUNT(*) as n FROM ornaments WHERE tree_id = ?`, [treeId]);
+      const count = Number(countRow?.n || 0);
       if (count >= 200) return json(res, 400, { error: 'На этой ёлке уже нет места.' });
 
       const body = await readBody(req);
@@ -267,7 +272,6 @@ const server = http.createServer(async (req, res) => {
       if (kind === 'text') {
         textContent = normalizeText(body.text, 200);
         if (!textContent) return json(res, 400, { error: 'Напиши текст для украшения.' });
-        // optional rendered preview
         const maybeImg = normalizeImageData(body.imageData);
         if (maybeImg) imageData = maybeImg;
       } else {
@@ -277,7 +281,10 @@ const server = http.createServer(async (req, res) => {
       }
 
       const id = uid(12);
-      createOrnamentStmt.run(id, treeId, authorName, kind, textContent, imageData, x, y);
+      await run(
+        `INSERT INTO ornaments (id, tree_id, author_name, kind, text_content, image_data, x, y) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, treeId, authorName, kind, textContent, imageData, x, y]
+      );
       return json(res, 201, {
         ornament: { id, authorName, kind, text: textContent || '', imageData: imageData || '', x, y },
       });
@@ -300,6 +307,11 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => {
-  console.log(`tg-friend-test running on http://localhost:${PORT}`);
+initDb().then(() => {
+  server.listen(PORT, () => {
+    console.log(`tg-newyear-tree running on http://localhost:${PORT}`);
+  });
+}).catch((err) => {
+  console.error('Failed to init DB', err);
+  process.exit(1);
 });
