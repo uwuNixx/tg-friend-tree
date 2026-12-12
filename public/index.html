@@ -89,6 +89,14 @@
         </div>
       </div>
 
+      <div class="arrange-hint hidden" id="arrangeHint">
+        <div class="arrange-hint-text">
+          <div class="arrange-hint-title">Режим редактирования</div>
+          <div class="arrange-hint-sub">Перетащи игрушку в нужное место</div>
+        </div>
+        <button class="btn primary small" id="btnArrangeDone">Готово</button>
+      </div>
+
       <div class="tree-stage" id="treeStage">
         <div class="tree-wrap" id="treeWrap">
           <div class="fireworks" id="fireworks" aria-hidden="true">
@@ -229,19 +237,12 @@
         
         <button class="btn ghost danger hidden" id="btnDeleteTree">Удалить ёлку</button>
       </div>
-      <div class="arrange-hint hidden" id="arrangeHint">
-        <span>Перетащи игрушку в нужное место</span>
-        <button class="btn small" id="btnArrangeDone">Готово</button>
-      </div>
 
       <div class="place-controls hidden" id="placeControls">
         <p class="place-controls-title">Перетащи шарик в нужное место</p>
         <p class="hint-left center" style="margin-bottom:12px;">Можно двигать шарик пальцем или мышкой. Когда понравится — нажми «Готово».</p>
         <button class="btn primary" id="btnConfirmPlace">Готово</button>
         <button class="btn ghost" id="btnCancelPlace">Назад к украшению</button>
-      </div>
-      <div class="tree-stage-footer">
-        <button class="btn ghost" id="btnSaveShot">Сохранить на память</button>
       </div>
       <p class="orn-count muted" id="ornCount"></p>
     </section>

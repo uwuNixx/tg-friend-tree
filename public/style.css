@@ -629,15 +629,19 @@ body.tg .tree-wrap { background: linear-gradient(180deg, color-mix(in srgb, var(
 .owner-tools { display:flex; gap:10px; flex-wrap:wrap; }
 .owner-tools .btn { width:auto; flex:1; }
 .arrange-hint {
-  margin-top: 10px;
-  padding: 12px 14px;
+  margin: 0 0 12px;
+  padding: 14px 14px;
   border-radius: 14px;
-  background: color-mix(in srgb, var(--gold) 14%, var(--bg));
-  border: 1px solid color-mix(in srgb, var(--gold) 35%, var(--line));
-  display:flex; align-items:center; justify-content:space-between; gap:10px;
-  font-size: 13px; font-weight: 700; color: var(--text);
+  background: color-mix(in srgb, var(--gold) 16%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--gold) 40%, var(--line));
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  color: var(--text);
+  box-shadow: 0 6px 16px rgba(215,169,75,0.12);
 }
-.arrange-hint .btn { width:auto; }
+.arrange-hint-text { min-width: 0; }
+.arrange-hint-title { font-size: 15px; font-weight: 800; line-height: 1.2; }
+.arrange-hint-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.arrange-hint .btn { width:auto; min-width: 110px; }
 .tree-stage-footer { display:flex; justify-content:center; margin: -2px 0 8px; }
 .tree-stage-footer .btn { width:auto; }
 
