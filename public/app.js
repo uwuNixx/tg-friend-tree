@@ -1491,13 +1491,35 @@ async function saveTreeScreenshot() {
   ctx.fillText(`Ёлка ${tree.ownerName}`, W/2, H - H*0.03);
   ctx.restore();
 
-  // download
+  // download / open
+  const filename = `elochka-${(tree.ownerName || 'tree').replace(/[^a-zа-яё0-9_-]+/gi,'_').slice(0,20)}.png`;
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) {
+    // fallback
+    const a = document.createElement('a');
+    a.download = filename;
+    a.href = canvas.toDataURL('image/png');
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    return;
+  }
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.download = `elochka-${(tree.ownerName || 'tree').replace(/[^a-zа-яё0-9_-]+/gi,'_').slice(0,20)}.png`;
-  a.href = canvas.toDataURL('image/png');
+  a.download = filename;
+  a.href = url;
   document.body.appendChild(a);
   a.click();
   a.remove();
+  // Fallback for webviews where download is ignored: open image in new tab
+  setTimeout(() => {
+    // if page is still here, give user a fallback
+    const isTg = !!(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData);
+    if (isTg) {
+      try { window.open(url, '_blank'); } catch (_) {}
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }, 800);
 }
 
 function setupSaveShot() {
