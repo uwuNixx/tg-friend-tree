@@ -82,6 +82,8 @@ const state = {
   placeX: null,
   placeY: null,
   placing: false,
+  arranging: false,
+  selectedOrnament: null,
   pendingAuthorName: '',
   pendingKind: 'text',
   pendingText: '',
@@ -193,11 +195,63 @@ function renderOrnamentEl(o) {
     btn.appendChild(span);
   }
 
+  let moved = false;
+  let dragging = false;
+  let pointerId = null;
+
   btn.addEventListener('click', (e) => {
     if (state.placing) return;
+    if (moved) { moved = false; return; }
     e.stopPropagation();
     openOrnamentModal(o);
   });
+
+  btn.addEventListener('pointerdown', (e) => {
+    if (!state.arranging) return;
+    dragging = true;
+    moved = false;
+    pointerId = e.pointerId;
+    btn.classList.add('dragging');
+    btn.setPointerCapture?.(e.pointerId);
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  btn.addEventListener('pointermove', (e) => {
+    if (!dragging || !state.arranging) return;
+    if (pointerId !== null && e.pointerId !== pointerId) return;
+    const wrap = $('treeWrap');
+    const rect = wrap.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * 100;
+    const y = ((e.clientY - rect.top) / rect.height) * 100;
+    const cx = Math.max(2, Math.min(98, x));
+    const cy = Math.max(2, Math.min(98, y));
+    btn.style.left = cx + '%';
+    btn.style.top = cy + '%';
+    o.x = Math.round(cx * 100) / 100;
+    o.y = Math.round(cy * 100) / 100;
+    moved = true;
+    e.preventDefault();
+  });
+  const endDrag = async (e) => {
+    if (!dragging) return;
+    dragging = false;
+    pointerId = null;
+    btn.classList.remove('dragging');
+    if (moved) {
+      try {
+        const token = getOwnerToken(state.treeId);
+        await api(`/api/trees/${encodeURIComponent(state.treeId)}/ornaments/${encodeURIComponent(o.id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ ownerToken: token, x: o.x, y: o.y }),
+        });
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  };
+  btn.addEventListener('pointerup', endDrag);
+  btn.addEventListener('pointercancel', endDrag);
+
   return btn;
 }
 
@@ -214,6 +268,7 @@ function updatePlacementPreview() {
 
 /* ---------- Modal ---------- */
 function openOrnamentModal(o) {
+  state.selectedOrnament = o;
   const body = $('modalBody');
   body.innerHTML = '';
   if (o.imageData) {
@@ -228,11 +283,14 @@ function openOrnamentModal(o) {
     body.appendChild(div);
   }
   $('modalAuthor').innerHTML = `Повесил(а): <strong>${escapeHtml(o.authorName)}</strong>`;
+  const isOwner = !!getOwnerToken(state.treeId);
+  $('modalActions').classList.toggle('hidden', !isOwner);
   $('ornModal').classList.remove('hidden');
 }
 
 function closeModal() {
   $('ornModal').classList.add('hidden');
+  state.selectedOrnament = null;
 }
 
 /* ---------- Create ---------- */
@@ -285,7 +343,9 @@ async function loadTree(treeId) {
   const isOwner = !!getOwnerToken(treeId) || !!data.isOwner;
   $('btnDeleteTree').classList.toggle('hidden', !isOwner);
   $('treeSettings').classList.toggle('hidden', !isOwner);
+
   $('btnCreateOwn').classList.toggle('hidden', isOwner);
+  setArrangeMode(false);
   showScreen('tree');
 }
 
@@ -934,6 +994,7 @@ function setPlacementPreviewContent(imageData, text) {
 }
 
 function enterPlacingMode() {
+  setArrangeMode(false);
   state.placing = true;
   if (state.placeX == null || state.placeY == null) {
     state.placeX = 50;
@@ -950,6 +1011,24 @@ function exitPlacingModeToAdd() {
   state.placing = false;
   syncPlaceModeUI();
   showScreen('add');
+}
+
+function setArrangeMode(on) {
+  state.arranging = !!on;
+  if (state.arranging) {
+    state.placing = false;
+    $('treeWrap')?.classList.remove('placing');
+    $('treeActions')?.classList.remove('hidden');
+    $('placeControls')?.classList.add('hidden');
+    $('placeHint')?.classList.add('hidden');
+  }
+  $('treeWrap')?.classList.toggle('arranging', state.arranging);
+  $('arrangeHint')?.classList.toggle('hidden', !state.arranging);
+
+}
+
+function setupArrangeMode() {
+  $('btnArrangeDone')?.addEventListener('click', () => setArrangeMode(false));
 }
 
 function setupPlacement() {
@@ -1219,6 +1298,248 @@ function setupModal() {
   $('modalClose').addEventListener('click', closeModal);
   $('modalBackdrop').addEventListener('click', closeModal);
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+  $('btnEditOrnamentPos')?.addEventListener('click', () => {
+    if (!getOwnerToken(state.treeId)) return;
+    closeModal();
+    setArrangeMode(true);
+    $('treeStage')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+
+  $('btnDeleteOrnament')?.addEventListener('click', async () => {
+    const o = state.selectedOrnament;
+    if (!o || !state.treeId) return;
+    const token = getOwnerToken(state.treeId);
+    if (!token) return;
+    if (!confirm('Удалить эту игрушку с ёлки?')) return;
+    const btn = $('btnDeleteOrnament');
+    btn.disabled = true;
+    try {
+      await api(`/api/trees/${encodeURIComponent(state.treeId)}/ornaments/${encodeURIComponent(o.id)}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ ownerToken: token }),
+      });
+      closeModal();
+      await loadTree(state.treeId);
+    } catch (e) {
+      alert(e.message || 'Не удалось удалить игрушку.');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+
+async function saveTreeScreenshot() {
+  const tree = state.tree;
+  if (!tree) return;
+  const wrap = $('treeWrap');
+  const svgEl = wrap.querySelector('.tree-svg');
+  const wrapRect = wrap.getBoundingClientRect();
+  const W = 1080;
+  const H = Math.round(W * (wrapRect.height / wrapRect.width));
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  // dark festive background
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#0f1d2a');
+  bg.addColorStop(0.45, '#162a2f');
+  bg.addColorStop(1, '#1a2a24');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // soft glows
+  const glow1 = ctx.createRadialGradient(W*0.2, H*0.18, 10, W*0.2, H*0.18, W*0.25);
+  glow1.addColorStop(0, 'rgba(255, 220, 120, 0.18)');
+  glow1.addColorStop(1, 'rgba(255,220,120,0)');
+  ctx.fillStyle = glow1; ctx.fillRect(0,0,W,H);
+  const glow2 = ctx.createRadialGradient(W*0.8, H*0.22, 10, W*0.8, H*0.22, W*0.22);
+  glow2.addColorStop(0, 'rgba(255, 140, 170, 0.14)');
+  glow2.addColorStop(1, 'rgba(255,140,170,0)');
+  ctx.fillStyle = glow2; ctx.fillRect(0,0,W,H);
+
+  // fireworks
+  function drawFirework(cx, cy, color) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = Math.max(2, W * 0.003);
+    for (let i = 0; i < 12; i++) {
+      const a = (Math.PI * 2 * i) / 12;
+      const r1 = W * 0.018;
+      const r2 = W * 0.05;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2, W * 0.004, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.arc(cx, cy, W * 0.006, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+  drawFirework(W*0.18, H*0.14, '#ffd76a');
+  drawFirework(W*0.78, H*0.18, '#ff8fa3');
+  drawFirework(W*0.5, H*0.10, '#8fd7ff');
+  drawFirework(W*0.32, H*0.22, '#b6ffb0');
+
+  // snow
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  for (let i = 0; i < 140; i++) {
+    const x = ((i * 97) % 1080) / 1080 * W;
+    const y = ((i * 53) % 1450) / 1450 * H;
+    const r = ((i % 4) + 1) * (W / 900);
+    ctx.globalAlpha = 0.25 + ((i % 5) * 0.12);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // draw SVG tree
+  const svgData = new XMLSerializer().serializeToString(svgEl);
+  const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+  const svgUrl = URL.createObjectURL(svgBlob);
+  await new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => { ctx.drawImage(img, 0, 0, W, H); URL.revokeObjectURL(svgUrl); resolve(); };
+    img.onerror = () => { URL.revokeObjectURL(svgUrl); resolve(); };
+    img.src = svgUrl;
+  });
+
+  // draw gifts
+  const giftsEl = wrap.querySelector('.tree-gifts svg');
+  if (giftsEl) {
+    const gData = new XMLSerializer().serializeToString(giftsEl);
+    const gBlob = new Blob([gData], { type: 'image/svg+xml;charset=utf-8' });
+    const gUrl = URL.createObjectURL(gBlob);
+    await new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const gh = H * 0.18;
+        const gy = H - gh - H * 0.02;
+        ctx.drawImage(img, 0, gy, W, gh);
+        URL.revokeObjectURL(gUrl); resolve();
+      };
+      img.onerror = () => { URL.revokeObjectURL(gUrl); resolve(); };
+      img.src = gUrl;
+    });
+  }
+
+  // draw ornaments
+  const ornEls = Array.from(wrap.querySelectorAll('.ornament'));
+  const items = (tree.ornaments || []);
+  for (let i = 0; i < items.length; i++) {
+    const o = items[i];
+    const cx = (o.x / 100) * W;
+    const cy = (o.y / 100) * H;
+    const r = W * 0.055;
+
+    // cap / hanger
+    ctx.save();
+    ctx.fillStyle = '#d8bb62';
+    ctx.fillRect(cx - r*0.22, cy - r - r*0.28, r*0.44, r*0.22);
+    ctx.strokeStyle = '#d8bb62';
+    ctx.lineWidth = Math.max(2, W*0.003);
+    ctx.beginPath();
+    ctx.arc(cx, cy - r - r*0.28, r*0.16, Math.PI, 0);
+    ctx.stroke();
+    ctx.restore();
+
+    // ball
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.fillStyle = '#f6f0df';
+    ctx.fill();
+    ctx.clip();
+    if (o.imageData) {
+      await new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => { ctx.drawImage(img, cx - r, cy - r, r*2, r*2); resolve(); };
+        img.onerror = () => resolve();
+        img.src = o.imageData;
+      });
+    } else {
+      const t = (o.text || '✦').trim();
+      ctx.fillStyle = '#7a2e2e';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `800 ${Math.round(r*0.55)}px Manrope, sans-serif`;
+      ctx.fillText(t.length > 10 ? t.slice(0,9)+'…' : t, cx, cy+1);
+    }
+    ctx.restore();
+
+    // border
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.strokeStyle = '#e3c46a';
+    ctx.lineWidth = Math.max(3, W*0.005);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // title
+  ctx.save();
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.font = `700 ${Math.round(W*0.038)}px Manrope, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText(`Ёлка ${tree.ownerName}`, W/2, H - H*0.03);
+  ctx.restore();
+
+  // download
+  const a = document.createElement('a');
+  a.download = `elochka-${(tree.ownerName || 'tree').replace(/[^a-zа-яё0-9_-]+/gi,'_').slice(0,20)}.png`;
+  a.href = canvas.toDataURL('image/png');
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+function setupSaveShot() {
+  $('btnSaveShot')?.addEventListener('click', async () => {
+    const btn = $('btnSaveShot');
+    btn.disabled = true;
+    const old = btn.textContent;
+    btn.textContent = 'Сохраняю...';
+    try {
+      await saveTreeScreenshot();
+    } catch (e) {
+      console.error(e);
+      alert('Не удалось сохранить картинку.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = old;
+    }
+  });
+}
+
+function startFireworks() {
+  const ids = ['fw1', 'fw2', 'fw3'];
+  const bursts = () => {
+    ids.forEach((id, i) => {
+      const el = $(id);
+      if (!el) return;
+      el.classList.remove('show');
+      // randomize position a bit
+      const left = 12 + Math.random() * 76;
+      const top = 6 + Math.random() * 18;
+      el.style.left = left + '%';
+      el.style.top = top + '%';
+      setTimeout(() => {
+        el.classList.remove('show');
+        // force reflow
+        void el.offsetWidth;
+        el.classList.add('show');
+      }, i * 700);
+    });
+  };
+  bursts();
+  setInterval(bursts, 4200);
 }
 
 async function loadMyTree(tgUserId) {
@@ -1232,7 +1553,9 @@ async function loadMyTree(tgUserId) {
     const isOwner = !!getOwnerToken(data.treeId);
     $('btnDeleteTree').classList.toggle('hidden', !isOwner);
     $('treeSettings').classList.toggle('hidden', !isOwner);
+  
     $('btnCreateOwn').classList.toggle('hidden', isOwner);
+    setArrangeMode(false);
     showScreen('tree');
     return true;
   }
@@ -1252,6 +1575,9 @@ async function main() {
     setupPlacement();
     setupAddFlow();
     setupModal();
+    setupArrangeMode();
+    setupSaveShot();
+    startFireworks();
 
     const treeId = getTreeIdFromUrl();
     if (treeId) {

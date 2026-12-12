@@ -308,6 +308,41 @@ const server = http.createServer(async (req, res) => {
     }
 
     const ornMatch = url.pathname.match(/^\/api\/trees\/([A-Za-z0-9_-]+)\/ornaments$/);
+    const ornItemMatch = url.pathname.match(/^\/api\/trees\/([A-Za-z0-9_-]+)\/ornaments\/([A-Za-z0-9_-]+)$/);
+
+    if (req.method === 'PATCH' && ornItemMatch) {
+      const treeId = ornItemMatch[1];
+      const ornId = ornItemMatch[2];
+      const tree = await get(`SELECT id, owner_token FROM trees WHERE id = ?`, [treeId]);
+      if (!tree) return json(res, 404, { error: 'Ёлка не найдена.' });
+      const body = await readBody(req);
+      const token = typeof body.ownerToken === 'string' ? body.ownerToken : '';
+      if (!tree.owner_token || token !== tree.owner_token) {
+        return json(res, 403, { error: 'Можно менять только свою ёлку.' });
+      }
+      const orn = await get(`SELECT id FROM ornaments WHERE id = ? AND tree_id = ?`, [ornId, treeId]);
+      if (!orn) return json(res, 404, { error: 'Игрушка не найдена.' });
+      const x = clamp01n(body.x);
+      const y = clamp01n(body.y);
+      if (x === null || y === null) return json(res, 400, { error: 'Некорректные координаты.' });
+      await run(`UPDATE ornaments SET x = ?, y = ? WHERE id = ? AND tree_id = ?`, [x, y, ornId, treeId]);
+      return json(res, 200, { ok: true, id: ornId, x, y });
+    }
+
+    if (req.method === 'DELETE' && ornItemMatch) {
+      const treeId = ornItemMatch[1];
+      const ornId = ornItemMatch[2];
+      const tree = await get(`SELECT id, owner_token FROM trees WHERE id = ?`, [treeId]);
+      if (!tree) return json(res, 404, { error: 'Ёлка не найдена.' });
+      const body = await readBody(req);
+      const token = typeof body.ownerToken === 'string' ? body.ownerToken : '';
+      if (!tree.owner_token || token !== tree.owner_token) {
+        return json(res, 403, { error: 'Можно менять только свою ёлку.' });
+      }
+      await run(`DELETE FROM ornaments WHERE id = ? AND tree_id = ?`, [ornId, treeId]);
+      return json(res, 200, { ok: true });
+    }
+
     if (req.method === 'POST' && ornMatch) {
       const treeId = ornMatch[1];
       const tree = await get(`SELECT id FROM trees WHERE id = ?`, [treeId]);

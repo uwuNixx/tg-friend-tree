@@ -91,6 +91,11 @@
 
       <div class="tree-stage" id="treeStage">
         <div class="tree-wrap" id="treeWrap">
+          <div class="fireworks" id="fireworks" aria-hidden="true">
+            <span class="fw" id="fw1" style="left:18%; top:14%; color:#ffd76a;"></span>
+            <span class="fw" id="fw2" style="left:72%; top:18%; color:#ff8fa3;"></span>
+            <span class="fw" id="fw3" style="left:45%; top:10%; color:#8fd7ff;"></span>
+          </div>
           <svg class="tree-svg" viewBox="0 0 320 420" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Новогодняя ёлка">
             <defs>
               <linearGradient id="treeG1" x1="0" x2="0" y1="0" y2="1">
@@ -164,6 +169,55 @@
             <img id="placementPreviewImg" class="placement-preview-img hidden" alt="" />
             <span id="placementPreviewText" class="placement-preview-text">✨</span>
           </div>
+          <div class="tree-gifts" aria-hidden="true">
+            <svg viewBox="0 0 320 90" xmlns="http://www.w3.org/2000/svg">
+              <!-- LEFT CLUSTER (keeps trunk clear: trunk ~140-180) -->
+              <g transform="translate(52,18)">
+                <rect x="0" y="18" width="54" height="42" rx="4" fill="#d94a4a"/>
+                <rect x="22" y="18" width="10" height="42" fill="#f3cf6a"/>
+                <rect x="0" y="35" width="54" height="8" fill="#f3cf6a"/>
+                <path d="M27 18 C20 8, 8 8, 10 18" fill="none" stroke="#f3cf6a" stroke-width="3"/>
+                <path d="M27 18 C34 8, 46 8, 44 18" fill="none" stroke="#f3cf6a" stroke-width="3"/>
+              </g>
+              <g transform="translate(92,38)">
+                <rect x="0" y="14" width="38" height="28" rx="4" fill="#7a5cc4"/>
+                <rect x="15" y="14" width="8" height="28" fill="#f0d8a0"/>
+                <rect x="0" y="25" width="38" height="6" fill="#f0d8a0"/>
+                <path d="M19 14 C14 6, 6 6, 7 14" fill="none" stroke="#f0d8a0" stroke-width="2.5"/>
+                <path d="M19 14 C24 6, 32 6, 31 14" fill="none" stroke="#f0d8a0" stroke-width="2.5"/>
+              </g>
+              <g transform="translate(18,30)">
+                <rect x="0" y="18" width="44" height="34" rx="4" fill="#5a7fd8"/>
+                <rect x="17" y="18" width="9" height="34" fill="#f4d7e6"/>
+                <rect x="0" y="31" width="44" height="7" fill="#f4d7e6"/>
+                <path d="M21 18 C16 9, 7 9, 8 18" fill="none" stroke="#f4d7e6" stroke-width="2.5"/>
+                <path d="M22 18 C27 9, 36 9, 35 18" fill="none" stroke="#f4d7e6" stroke-width="2.5"/>
+              </g>
+
+              <!-- RIGHT CLUSTER -->
+              <g transform="translate(220,18)">
+                <rect x="0" y="16" width="56" height="44" rx="4" fill="#3f8f6a"/>
+                <rect x="23" y="16" width="10" height="44" fill="#f0d8a0"/>
+                <rect x="0" y="34" width="56" height="8" fill="#f0d8a0"/>
+                <path d="M28 16 C22 6, 10 6, 11 16" fill="none" stroke="#f0d8a0" stroke-width="3"/>
+                <path d="M28 16 C34 6, 46 6, 45 16" fill="none" stroke="#f0d8a0" stroke-width="3"/>
+              </g>
+              <g transform="translate(266,34)">
+                <rect x="0" y="18" width="42" height="32" rx="4" fill="#4aa3c8"/>
+                <rect x="16" y="18" width="9" height="32" fill="#f6d6e6"/>
+                <rect x="0" y="30" width="42" height="7" fill="#f6d6e6"/>
+                <path d="M20 18 C15 9, 6 9, 7 18" fill="none" stroke="#f6d6e6" stroke-width="2.5"/>
+                <path d="M21 18 C26 9, 35 9, 34 18" fill="none" stroke="#f6d6e6" stroke-width="2.5"/>
+              </g>
+              <g transform="translate(190,36)">
+                <rect x="0" y="14" width="40" height="30" rx="4" fill="#e07a4a"/>
+                <rect x="16" y="14" width="8" height="30" fill="#fff0c9"/>
+                <rect x="0" y="26" width="40" height="6" fill="#fff0c9"/>
+                <path d="M20 14 C15 6, 6 6, 7 14" fill="none" stroke="#fff0c9" stroke-width="2.5"/>
+                <path d="M20 14 C25 6, 34 6, 33 14" fill="none" stroke="#fff0c9" stroke-width="2.5"/>
+              </g>
+            </svg>
+          </div>
         </div>
       </div>
 
@@ -171,7 +225,12 @@
         <button class="btn primary" id="btnAddOrnament">Повесить игрушку</button>
         <button class="btn ghost" id="btnShareTg">Отправить в Telegram</button>
         <button class="btn ghost hidden" id="btnCreateOwn">Создать свою ёлочку</button>
+        
         <button class="btn ghost danger hidden" id="btnDeleteTree">Удалить ёлку</button>
+      </div>
+      <div class="arrange-hint hidden" id="arrangeHint">
+        <span>Перетащи игрушку в нужное место</span>
+        <button class="btn small" id="btnArrangeDone">Готово</button>
       </div>
 
       <div class="place-controls hidden" id="placeControls">
@@ -179,6 +238,9 @@
         <p class="hint-left center" style="margin-bottom:12px;">Можно двигать шарик пальцем или мышкой. Когда понравится — нажми «Готово».</p>
         <button class="btn primary" id="btnConfirmPlace">Готово</button>
         <button class="btn ghost" id="btnCancelPlace">Назад к украшению</button>
+      </div>
+      <div class="tree-stage-footer">
+        <button class="btn ghost" id="btnSaveShot">Сохранить на память</button>
       </div>
       <p class="orn-count muted" id="ornCount"></p>
     </section>
@@ -274,6 +336,10 @@
         <button class="modal-close" id="modalClose" aria-label="Закрыть">×</button>
         <div class="modal-body" id="modalBody"></div>
         <div class="modal-author" id="modalAuthor"></div>
+        <div class="modal-actions hidden" id="modalActions">
+          <button class="btn ghost small" id="btnEditOrnamentPos">Редактировать положение</button>
+          <button class="btn ghost danger small" id="btnDeleteOrnament">Удалить игрушку</button>
+        </div>
       </div>
     </div>
 
